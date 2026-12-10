@@ -1,0 +1,19 @@
+! =====================================================
+! ISP – Simulated internet service provider (Cisco 2911)
+! Not part of the company network; only used to test internet access.
+! It has no route to 172.16.0.0 – NAT on R-HQ makes that unnecessary.
+! =====================================================
+enable
+configure terminal
+hostname ISP
+no ip domain-lookup
+interface g0/0
+ description Customer Northbridge (R-HQ)
+ ip address 203.0.113.1 255.255.255.252
+ no shutdown
+interface g0/1
+ description Internet server network
+ ip address 198.51.100.1 255.255.255.0
+ no shutdown
+end
+copy running-config startup-config

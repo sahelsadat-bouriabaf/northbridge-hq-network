@@ -1,0 +1,55 @@
+! =====================================================
+! R-HQ – Edge router (Cisco 2911)
+! G0/0 -> ISP (public), G0/1 -> SW-CORE (inside)
+! Default route to ISP, summary route to HQ, NAT/PAT
+! Lab passwords only.
+! =====================================================
+enable
+configure terminal
+!
+! ---------- Base security ----------
+hostname R-HQ
+enable secret Nb#Enable26
+no ip domain-lookup
+banner motd #Northbridge Logistics - authorized access only#
+service password-encryption
+username netadmin secret Nb#Admin26
+ip domain-name northbridge.local
+! Answer 2048 when asked for the modulus size
+crypto key generate rsa
+ip ssh version 2
+access-list 99 permit 172.16.2.160 0.0.0.15
+line console 0
+ password Nb#Console26
+ login
+ logging synchronous
+line vty 0 4
+ login local
+ transport input ssh
+ access-class 99 in
+exit
+!
+! ---------- Interfaces ----------
+interface g0/0
+ description ISP link
+ ip address 203.0.113.2 255.255.255.252
+ ip nat outside
+ no shutdown
+interface g0/1
+ description Link to SW-CORE
+ ip address 172.16.255.1 255.255.255.252
+ ip nat inside
+ no shutdown
+interface g0/2
+ shutdown
+exit
+!
+! ---------- Routing ----------
+ip route 0.0.0.0 0.0.0.0 203.0.113.1
+ip route 172.16.0.0 255.255.252.0 172.16.255.2
+!
+! ---------- NAT / PAT ----------
+access-list 1 permit 172.16.0.0 0.0.3.255
+ip nat inside source list 1 interface g0/0 overload
+end
+copy running-config startup-config

@@ -1,0 +1,83 @@
+! =====================================================
+! SW-FL1 – Floor 1 access switch (Cisco 2960-24TT)
+! Staff ports Fa0/1-20 (VLAN 10), guest AP Fa0/24 (VLAN 30)
+! Uplink G0/1 -> SW-CORE Fa0/1 (trunk)
+! Lab passwords only.
+! =====================================================
+enable
+configure terminal
+!
+! ---------- Base security ----------
+hostname SW-FL1
+enable secret Nb#Enable26
+no ip domain-lookup
+banner motd #Northbridge Logistics - authorized access only#
+service password-encryption
+username netadmin secret Nb#Admin26
+ip domain-name northbridge.local
+! Answer 2048 when asked for the modulus size
+crypto key generate rsa
+ip ssh version 2
+access-list 99 permit 172.16.2.160 0.0.0.15
+line console 0
+ password Nb#Console26
+ login
+ logging synchronous
+line vty 0 15
+ login local
+ transport input ssh
+ access-class 99 in
+exit
+!
+! ---------- VLANs ----------
+vlan 10
+ name STAFF
+vlan 30
+ name GUEST
+vlan 99
+ name MGMT
+vlan 999
+ name NATIVE-UNUSED
+exit
+!
+! ---------- Staff desk ports ----------
+interface range fa0/1 - 20
+ description Staff desk port
+ switchport mode access
+ switchport access vlan 10
+ switchport port-security
+ switchport port-security maximum 2
+ switchport port-security mac-address sticky
+ switchport port-security violation restrict
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+!
+! ---------- Guest Wi-Fi access point ----------
+interface fa0/24
+ description Guest Wi-Fi AP
+ switchport mode access
+ switchport access vlan 30
+ spanning-tree portfast
+!
+! ---------- Unused ports ----------
+interface range fa0/21 - 23 , g0/2
+ shutdown
+!
+! ---------- Uplink trunk to SW-CORE ----------
+interface g0/1
+ description Uplink to SW-CORE
+ switchport mode trunk
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 10,30,99,999
+ switchport nonegotiate
+!
+! ---------- Management ----------
+interface vlan 1
+ shutdown
+interface vlan 99
+ ip address 172.16.2.162 255.255.255.240
+ no shutdown
+exit
+ip default-gateway 172.16.2.161
+end
+copy running-config startup-config

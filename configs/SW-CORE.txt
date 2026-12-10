@@ -1,0 +1,134 @@
+! =====================================================
+! SW-CORE – Layer 3 core switch (Cisco 3560-24PS)
+! VLAN gateways (SVIs), inter-VLAN routing, DHCP, guest ACL
+! Fa0/1 -> SW-FL1, Fa0/2 -> SW-FL2, Fa0/10 -> SRV-01, G0/1 -> R-HQ
+! Lab passwords only.
+! =====================================================
+enable
+configure terminal
+!
+! ---------- Base security ----------
+hostname SW-CORE
+enable secret Nb#Enable26
+no ip domain-lookup
+banner motd #Northbridge Logistics - authorized access only#
+service password-encryption
+username netadmin secret Nb#Admin26
+ip domain-name northbridge.local
+! Answer 2048 when asked for the modulus size
+crypto key generate rsa
+ip ssh version 2
+access-list 99 permit 172.16.2.160 0.0.0.15
+line console 0
+ password Nb#Console26
+ login
+ logging synchronous
+line vty 0 15
+ login local
+ transport input ssh
+ access-class 99 in
+exit
+!
+! ---------- Routing and VLANs ----------
+ip routing
+vlan 10
+ name STAFF
+vlan 20
+ name SERVERS
+vlan 30
+ name GUEST
+vlan 99
+ name MGMT
+vlan 999
+ name NATIVE-UNUSED
+exit
+!
+! ---------- Trunks to access switches ----------
+interface fa0/1
+ description Trunk to SW-FL1
+ switchport trunk encapsulation dot1q
+ switchport mode trunk
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 10,30,99,999
+ switchport nonegotiate
+interface fa0/2
+ description Trunk to SW-FL2
+ switchport trunk encapsulation dot1q
+ switchport mode trunk
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 10,99,999
+ switchport nonegotiate
+!
+! ---------- Server port ----------
+interface fa0/10
+ description SRV-01
+ switchport mode access
+ switchport access vlan 20
+ spanning-tree portfast
+!
+! ---------- Unused ports ----------
+interface range fa0/3 - 9 , fa0/11 - 24 , g0/2
+ shutdown
+!
+! ---------- Routed link to R-HQ ----------
+interface g0/1
+ description Routed link to R-HQ
+ no switchport
+ ip address 172.16.255.2 255.255.255.252
+ no shutdown
+!
+! ---------- VLAN gateways (SVIs) ----------
+interface vlan 10
+ description STAFF gateway
+ ip address 172.16.0.1 255.255.254.0
+ no shutdown
+interface vlan 20
+ description SERVERS gateway
+ ip address 172.16.2.129 255.255.255.224
+ no shutdown
+interface vlan 30
+ description GUEST gateway
+ ip address 172.16.2.1 255.255.255.128
+ no shutdown
+interface vlan 99
+ description MGMT gateway
+ ip address 172.16.2.161 255.255.255.240
+ no shutdown
+exit
+!
+! ---------- Default route to the edge router ----------
+ip route 0.0.0.0 0.0.0.0 172.16.255.1
+!
+! ---------- DHCP ----------
+ip dhcp excluded-address 172.16.0.1 172.16.0.20
+ip dhcp excluded-address 172.16.2.1 172.16.2.10
+ip dhcp pool STAFF
+ network 172.16.0.0 255.255.254.0
+ default-router 172.16.0.1
+ dns-server 172.16.2.130
+ip dhcp pool GUEST
+ network 172.16.2.0 255.255.255.128
+ default-router 172.16.2.1
+ dns-server 198.51.100.10
+exit
+!
+! ---------- Guest isolation ACL ----------
+ip access-list extended GUEST-IN
+ remark Allow DHCP so guests can get and renew addresses
+ permit udp any any eq 67
+ remark Block guests from every company network
+ deny ip 172.16.2.0 0.0.0.127 172.16.0.0 0.0.255.255
+ remark Allow guests to the internet
+ permit ip 172.16.2.0 0.0.0.127 any
+exit
+interface vlan 30
+ ip access-group GUEST-IN in
+end
+copy running-config startup-config
+!
+! Fallback if DHCP pools do not work in your Packet Tracer version:
+! run DHCP on SRV-01 (Services > DHCP, one pool per VLAN) and add
+!   interface vlan 10
+!    ip helper-address 172.16.2.130
+!   interface vlan 30
+!    ip helper-address 172.16.2.130
